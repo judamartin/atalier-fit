@@ -1,40 +1,92 @@
 # Atelier Fit
 
-Virtual try-on studio. Two photos (person and garment) go through `POST /api/try-on` to an n8n webhook, and the composed image comes back.
+Virtual try-on studio. Add a photo of a person and a photo of a garment, and an n8n workflow returns one composed image. You can download the result, view it fullscreen, compare it with the originals, and reopen your last 24 looks, which are stored in your browser.
+
+Built with Next.js, React and Tailwind CSS, for hosting on Vercel.
 
 ## Run locally
 
+Needs Node.js 22 or later.
+
 ```sh
 npm install
-cp .env.example .env   # first time only, then fill it in
-npm run dev        # http://localhost:3000, uses the real webhook and its credits
+cp .env.example .env   # first time only, then fill it in (see Settings)
+npm run dev            # http://localhost:3000
 ```
 
-To work without using n8n credits, run the mock in a second terminal. It returns the person photo as the result:
+Open the page and enter your `ACCESS_CODE`. **Each generation calls the real webhook and spends its credits.**
+
+### Without spending credits
+
+Stop any running dev server first, because Next.js allows only one per project. Then use two terminals:
 
 ```sh
-npm run mock
-N8N_WEBHOOK_URL=http://localhost:4545 npm run dev
+npm run mock                                        # terminal 1: stand-in webhook
+N8N_WEBHOOK_URL=http://localhost:4545 npm run dev   # terminal 2: overrides .env
+```
+
+The mock returns the person photo as the result. To see how the app handles problems, switch its behaviour while it runs:
+
+```sh
 curl localhost:4545/mode/500      # or success, slow, json, empty
 ```
 
-Checks: `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`.
+### Checks
 
-## First real generation
+```sh
+npm run lint
+npm run typecheck
+npm test
+npm run build
+```
 
-Activate the n8n workflow, start `npm run dev`, add two photos and generate. The webhook must answer with the image itself (Respond to Webhook set to binary file) and a `Content-Type` of `image/jpeg`, `image/png` or `image/webp`. Any other reply is shown as an error, with details in the server log.
+## Settings
+
+Set these in `.env` locally, or under Settings > Environment Variables on Vercel. Restart or redeploy after a change. `.env` is ignored by git; never commit it.
+
+| Variable | Required | Purpose |
+|---|---|---|
+| `N8N_WEBHOOK_URL` | Yes | The n8n webhook. Must be `https`, except for localhost. |
+| `N8N_WEBHOOK_SECRET` | Strongly recommended | Sent to n8n in the `X-Atelier-Secret` header. The app does not warn you if it is missing. |
+| `ACCESS_CODE` | Yes | Passcode for visitors. At least 12 characters. |
+| `SESSION_SECRET` | Yes | Signs the session cookie. At least 32 characters. |
+
+`openssl rand -hex 32` makes a good value for either secret, and `openssl rand -hex 10` for the passcode. If you choose your own, avoid `$` and `#`: in a `.env` file they can silently cut the value short.
+
+## Set up n8n
+
+1. In the Webhook node, accept `POST` and set Authentication to **Header Auth**, with the name `X-Atelier-Secret` and the value of `N8N_WEBHOOK_SECRET`.
+2. Read the two files from the fields `image1` (person) and `image2` (garment). Nothing else is sent.
+3. In the Respond to Webhook node, return the image as a binary file, with a `Content-Type` of `image/jpeg`, `image/png` or `image/webp`, within 120 seconds.
+4. Activate the workflow.
 
 ## Deploy to Vercel
 
-1. Import the project. No build settings are needed.
-2. Add the four variables from `.env.example` under Settings > Environment Variables. Use a different `ACCESS_CODE` and `SESSION_SECRET` from your local ones. Without them the site stays locked.
-3. Generate once, then cancel one run and check that the function stops in the Vercel logs.
+1. Set up Header Auth in n8n, as above.
+2. Import the project. No build settings are needed.
+3. Add the four variables, with a different `ACCESS_CODE` and `SESSION_SECRET` from your local ones.
+4. Generate one look, then cancel another and check in the Vercel logs that the function stopped.
 
 Vercel accepts request bodies up to 4.5 MB. Pairs of photos above 4.2 MB are therefore resized in the browser before sending, and the result says "Optimised for upload".
 
 ## Security
 
-- **Lock the webhook in n8n.** The passcode protects this app, not the webhook itself, which anyone who learns its URL can call. In the Webhook node set Authentication to Header Auth, with the name `X-Atelier-Secret` and the value of `N8N_WEBHOOK_SECRET`.
-- **Passcode.** Visitors enter `ACCESS_CODE` once and stay signed in for 7 days. Changing `ACCESS_CODE` or `SESSION_SECRET` signs everyone out.
-- **Guessing.** Failed attempts are not counted, because serverless functions share no memory. Use a long random passcode. You can also add a Vercel Firewall rate limit rule for `/api/session`.
-- **Photos.** They go to n8n as they are, including any location data stored in the file, unless they were resized. Results stay in the visitor's browser until Clear History, even after signing out.
+- **The webhook needs its own lock.** The passcode protects this app only. Without Header Auth, anyone who learns the webhook URL can call it directly.
+- **Sessions** last 7 days. Changing `ACCESS_CODE` or `SESSION_SECRET` signs everyone out.
+- **Passcode guesses are not limited**, because serverless functions share no memory. Use a long random passcode, and consider a Vercel Firewall rate limit rule for `/api/session`.
+- **Photos** go to n8n as they are, including any location data in the file, unless they were resized.
+- **Saved looks** stay in the browser after signing out. Use Clear History on a shared computer.
+
+## Troubleshooting
+
+| What you see | Likely cause |
+|---|---|
+| "The studio is not set up yet" on the first page | `ACCESS_CODE` or `SESSION_SECRET` is missing or too short. |
+| "The try-on service is not set up yet" | `N8N_WEBHOOK_URL` is missing, malformed or not `https`. |
+| "…reported an error (status 401)" or "(status 403)" | The Header Auth name or value in n8n does not match `N8N_WEBHOOK_SECRET`. |
+| "…reported an error (status 404)" | The workflow is not active, or the webhook URL is wrong. |
+| "…did not return an image" | n8n answered with JSON or text. Check the Respond to Webhook node. |
+| "…took longer than two minutes" | The workflow exceeded the 120-second limit. |
+| The correct passcode is refused | It contains `$` or `#`, or the server was not restarted after a change. |
+
+The server log has more detail for webhook errors.
