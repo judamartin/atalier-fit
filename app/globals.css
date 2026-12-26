@@ -1,0 +1,53 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: var(--font-jost), "Century Gothic", system-ui, sans-serif;
+  --color-canvas: #ffffff;
+  --color-ink: #000000;
+  --color-backdrop: #f5f5f5;
+  --color-rule: #e5e5e5;
+  --color-muted: #5c5c5c;
+  --color-danger: #c23b2b;
+}
+
+@layer base {
+  html { scroll-behavior: smooth; }
+  html:has(dialog[open]) { overflow: hidden; }
+  body { @apply bg-canvas text-ink font-sans antialiased; }
+  button { cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
+  :focus-visible { outline: 2px solid var(--color-ink); outline-offset: 3px; }
+  dialog :focus-visible { outline-color: #fff; }
+}
+
+@utility caps {
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  font-weight: 500;
+}
+
+@utility pill {
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  padding: 0.3rem 0.95rem;
+  font-size: 0.875rem;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  transition: background-color 150ms, color 150ms;
+  &:hover { background: var(--color-ink); color: var(--color-canvas); }
+}
+
+@utility shimmer {
+  background: linear-gradient(100deg, #f5f5f5 35%, #ffffff 50%, #f5f5f5 65%) 0 0 / 250% 100%;
+  animation: shimmer 2.2s linear infinite;
+}
+
+@keyframes shimmer {
+  from { background-position: 125% 0; }
+  to { background-position: -125% 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
