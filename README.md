@@ -48,8 +48,9 @@ Set these in `.env` locally, or under Settings > Environment Variables on Vercel
 |---|---|---|
 | `N8N_WEBHOOK_URL` | Yes | The n8n webhook. Must be `https`, except for localhost. |
 | `N8N_WEBHOOK_SECRET` | Strongly recommended | Sent to n8n in the `X-Atelier-Secret` header. The app does not warn you if it is missing. |
-| `ACCESS_CODE` | Yes, except with `npm run dev` | Passcode for visitors. At least 12 characters. |
-| `SESSION_SECRET` | Yes | Signs the session cookie. At least 32 characters. |
+| `ACCESS_CODE` | Yes, except with `npm run dev` or `PUBLIC_ACCESS` | Passcode for visitors. At least 12 characters. |
+| `SESSION_SECRET` | Yes, except with `npm run dev` or `PUBLIC_ACCESS` | Signs the session cookie. At least 32 characters. |
+| `PUBLIC_ACCESS` | No | `true` removes the passcode. See Security before using it. |
 
 `openssl rand -hex 32` makes a good value for either secret, and `openssl rand -hex 10` for the passcode. If you choose your own, avoid `$` and `#`: in a `.env` file they can silently cut the value short.
 
@@ -64,7 +65,7 @@ Set these in `.env` locally, or under Settings > Environment Variables on Vercel
 
 1. Set up Header Auth in n8n, as above.
 2. Import the project. No build settings are needed.
-3. Add the four variables, with a different `ACCESS_CODE` and `SESSION_SECRET` from your local ones.
+3. Add the two `N8N_` variables. Then add either `ACCESS_CODE` and `SESSION_SECRET`, with different values from your local ones, or `PUBLIC_ACCESS=true` to run without a passcode. Redeploy after any change.
 4. Generate one look, then cancel another and check in the Vercel logs that the function stopped.
 
 Vercel accepts request bodies up to 4.5 MB. Pairs of photos above 4.2 MB are therefore resized in the browser before sending, and the result says "Optimised for upload".
@@ -72,6 +73,7 @@ Vercel accepts request bodies up to 4.5 MB. Pairs of photos above 4.2 MB are the
 ## Security
 
 - **The webhook needs its own lock.** The passcode protects this app only. Without Header Auth, anyone who learns the webhook URL can call it directly.
+- **`PUBLIC_ACCESS=true` lets anyone with the address generate images on your credits**, with no limit in the app. Set a spending limit on the image service and a Vercel Firewall rate limit for `/api/try-on`. To lock the site again, remove the variable, set the passcode variables and redeploy.
 - **Sessions** last 7 days. Changing `ACCESS_CODE` or `SESSION_SECRET` signs everyone out.
 - **Passcode guesses are not limited**, because serverless functions share no memory. Use a long random passcode, and consider a Vercel Firewall rate limit rule for `/api/session`.
 - **Photos** go to n8n as they are, including any location data in the file, unless they were resized.
@@ -81,7 +83,7 @@ Vercel accepts request bodies up to 4.5 MB. Pairs of photos above 4.2 MB are the
 
 | What you see | Likely cause |
 |---|---|
-| "The studio is not set up yet" on the first page | `ACCESS_CODE` or `SESSION_SECRET` is missing or too short. |
+| "The studio is not set up yet" on the first page | `ACCESS_CODE` or `SESSION_SECRET` is missing or too short, or the site was not redeployed after adding them. For a site without a passcode, `PUBLIC_ACCESS` must be exactly `true`. |
 | "The try-on service is not set up yet" | `N8N_WEBHOOK_URL` is missing, malformed or not `https`. |
 | "…reported an error (status 401)" or "(status 403)" | The Header Auth name or value in n8n does not match `N8N_WEBHOOK_SECRET`. |
 | "…reported an error (status 404)" | The workflow is not active, or the webhook URL is wrong. |

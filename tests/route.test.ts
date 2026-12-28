@@ -209,3 +209,18 @@ test("without a passcode, only a local development server is open", async () => 
   vi.stubEnv("ACCESS_CODE", "short");
   expect((await from("localhost:3000")).status).toBe(401);
 });
+
+test("PUBLIC_ACCESS opens a deployment only when it is exactly true", async () => {
+  fetchMock.mockImplementation(async () => new Response("img", { headers: { "content-type": "image/png" } }));
+  vi.stubEnv("NODE_ENV", "production");
+  vi.stubEnv("ACCESS_CODE", "");
+  vi.stubEnv("SESSION_SECRET", "");
+  const send = (headers = {}) => POST(request(both(), undefined, { host: "app.test", ...headers }));
+  for (const value of ["", "false", "0", "yes"]) {
+    vi.stubEnv("PUBLIC_ACCESS", value);
+    expect((await send()).status).toBe(401);
+  }
+  vi.stubEnv("PUBLIC_ACCESS", "true");
+  expect((await send()).status).toBe(200);
+  expect((await send({ origin: "https://evil.test" })).status).toBe(403);
+});

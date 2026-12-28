@@ -20,7 +20,7 @@ const IDLE: Phase = { kind: "idle" };
 const messageOf = (err: unknown) =>
   err instanceof Error ? err.message : "Something went wrong. Try again.";
 
-export function Studio() {
+export function Studio({ canSignOut }: { canSignOut: boolean }) {
   const [inputs, setInputs] = useState<Record<Slot, StagedImage | null>>(NONE);
   const [errors, setErrors] = useState<Record<Slot, string | null>>(NONE);
   const [phase, setPhase] = useState<Phase>(IDLE);
@@ -238,11 +238,13 @@ export function Studio() {
 
         <HistoryStrip looks={looks} activeId={look?.id ?? null} onSelect={select} onDelete={removeLook} onClear={clearAll} />
         <Workflow />
-        <footer className="mt-20 border-t border-rule pt-6">
-          <button type="button" onClick={signOut} className="text-sm text-muted underline-offset-4 hover:underline">
-            Sign out
-          </button>
-        </footer>
+        {canSignOut && (
+          <footer className="mt-20 border-t border-rule pt-6">
+            <button type="button" onClick={signOut} className="text-sm text-muted underline-offset-4 hover:underline">
+              Sign out
+            </button>
+          </footer>
+        )}
       </main>
       {fullscreen && look && <Lightbox look={look} onClose={() => setFullscreen(false)} />}
     </>
