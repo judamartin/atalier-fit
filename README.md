@@ -14,7 +14,7 @@ cp .env.example .env   # first time only, then fill it in (see Settings)
 npm run dev            # http://localhost:3000
 ```
 
-Open the page and enter your `ACCESS_CODE`. **Each generation calls the real webhook and spends its credits.**
+Open the page and enter your `ACCESS_CODE`. To skip the passcode while developing, leave `ACCESS_CODE` empty: `npm run dev` then opens directly, and only on your own computer. Builds and deployments stay locked without one. **Each generation calls the real webhook and spends its credits.**
 
 ### Without spending credits
 
@@ -48,7 +48,7 @@ Set these in `.env` locally, or under Settings > Environment Variables on Vercel
 |---|---|---|
 | `N8N_WEBHOOK_URL` | Yes | The n8n webhook. Must be `https`, except for localhost. |
 | `N8N_WEBHOOK_SECRET` | Strongly recommended | Sent to n8n in the `X-Atelier-Secret` header. The app does not warn you if it is missing. |
-| `ACCESS_CODE` | Yes | Passcode for visitors. At least 12 characters. |
+| `ACCESS_CODE` | Yes, except with `npm run dev` | Passcode for visitors. At least 12 characters. |
 | `SESSION_SECRET` | Yes | Signs the session cookie. At least 32 characters. |
 
 `openssl rand -hex 32` makes a good value for either secret, and `openssl rand -hex 10` for the passcode. If you choose your own, avoid `$` and `#`: in a `.env` file they can silently cut the value short.

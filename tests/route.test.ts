@@ -195,3 +195,17 @@ test("does not follow webhook redirects", async () => {
   await expectError(await POST(request(both())), 502, "upstream_error");
   expect(fetchMock).toHaveBeenCalledOnce();
 });
+
+test("without a passcode, only a local development server is open", async () => {
+  fetchMock.mockImplementation(async () => new Response("img", { headers: { "content-type": "image/png" } }));
+  const from = (host: string) => POST(request(both(), undefined, { host }));
+  vi.stubEnv("ACCESS_CODE", "");
+  expect((await from("localhost:3000")).status).toBe(401);
+  vi.stubEnv("NODE_ENV", "production");
+  expect((await from("localhost:3000")).status).toBe(401);
+  vi.stubEnv("NODE_ENV", "development");
+  expect((await from("localhost:3000")).status).toBe(200);
+  expect((await from("evil.test")).status).toBe(401);
+  vi.stubEnv("ACCESS_CODE", "short");
+  expect((await from("localhost:3000")).status).toBe(401);
+});

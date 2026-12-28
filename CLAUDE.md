@@ -45,7 +45,7 @@ The mock returns `image1` as the result and logs the fields it received, whether
 - `maxDuration` (150 s) must stay above `UPSTREAM_TIMEOUT_MS` (120 s).
 - Cancelling relies on `request.signal`, which Vercel only fires because of `supportsCancellation` in `vercel.json`. That key is tied to the route's file path.
 
-**Access:** `ACCESS_CODE` is exchanged at `/api/session` for a stateless signed cookie (`lib/auth.ts`). `app/page.tsx` only picks which screen to show; every API route must call `hasSession` and `isCrossSite` itself. Passcode attempts are not rate limited, because serverless instances share no state. The cookie name differs between development and production (`__Host-` prefix).
+**Access:** With no `ACCESS_CODE`, `next dev` skips the passcode for localhost only (`openForLocalDev`); builds stay locked. Otherwise `ACCESS_CODE` is exchanged at `/api/session` for a stateless signed cookie (`lib/auth.ts`). `app/page.tsx` only picks which screen to show; every API route must call `hasSession` and `isCrossSite` itself. Passcode attempts are not rate limited, because serverless instances share no state. The cookie name differs between development and production (`__Host-` prefix).
 
 **CSP:** `proxy.ts` sets a per-request nonce, so all pages render dynamically and inline `style` attributes, inline scripts and third-party origins are blocked in production. Development is looser, so check visual changes with `npm run build && npm start`. Other security headers are in `next.config.ts`.
 

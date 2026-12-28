@@ -16,6 +16,17 @@ function config() {
   return { code, secret };
 }
 
+/**
+ * `next dev` with no ACCESS_CODE runs without a passcode. Builds always have
+ * NODE_ENV=production, so a deployment without one stays locked.
+ */
+export const openForLocalDev = () =>
+  process.env.NODE_ENV === "development" && !process.env.ACCESS_CODE?.trim();
+
+/** Checking the host stops other sites reaching the open server through DNS rebinding. */
+const isLocalHost = (request: Request) =>
+  /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(request.headers.get("host") ?? "");
+
 export const authConfigured = () => config() !== null;
 
 const digest = (value: string) => createHash("sha256").update(value).digest();
@@ -50,6 +61,7 @@ export function sessionCookie(value: string, maxAge: number): string {
 }
 
 export function hasSession(request: Request): boolean {
+  if (openForLocalDev()) return isLocalHost(request);
   const pairs = (request.headers.get("cookie") ?? "").split(/;\s*/);
   const pair = pairs.find((p) => p.startsWith(`${SESSION_COOKIE}=`));
   return verifySession(pair?.slice(SESSION_COOKIE.length + 1));
