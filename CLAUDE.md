@@ -26,14 +26,14 @@ N8N_WEBHOOK_URL=http://localhost:4545 npm run dev
 curl localhost:4545/mode/slow                             # success | slow | json | 500 | empty
 ```
 
-The mock returns `image1` as the result and logs the fields it received, whether the secret header was present, and any client disconnect. Variables set on the command line override `.env`, so use throwaway `ACCESS_CODE` and `SESSION_SECRET` values for testing.
+The mock returns `image1` as the result and logs the fields it received, whether the secret header was present, and any client disconnect. Variables set on the command line override `.env`. Accounts have no mock: `.env` points at the live Supabase project, so sign-ups made while testing are real.
 
 ## Architecture
 
 **Request path:** `Studio.generate()` → `fitPair` (`lib/fit-upload.ts`) → `requestTryOn` (`lib/try-on-client.ts`) → `app/api/try-on/route.ts` → webhook.
 
 - **The webhook contract is strict:** exactly two binary fields, `image1` (person) and `image2` (garment). The route builds a new `FormData` so extra client fields are never forwarded, and accepts only a JPEG, PNG or WebP reply.
-- **Secrets come only from the environment** (`.env`, see `.env.example`). `lib/webhook.ts` and `lib/auth.ts` are `server-only` and fail closed: a missing or weak value means 503 or a locked page, never a default. The exception is `N8N_WEBHOOK_SECRET`, which is optional: without it the header is simply not sent.
+- **Secrets come only from the environment** (`.env`, see `.env.example`). `lib/webhook.ts` and `lib/supabase.ts` are `server-only` and fail closed: a missing or weak value means 503 or a locked page, never a default. `N8N_WEBHOOK_SECRET` and `SUPABASE_SECRET_KEY` are optional.
 - **Order in the route matters:** cross-site check, session, configuration, then the size-limited body. Nothing is parsed for a visitor who is not signed in. Each file is then checked against its leading bytes (`sniffImageType`) and renamed, so visitors' filenames are not sent on.
 - **Redirects from the webhook are not followed**, so the photos and the `X-Atelier-Secret` header cannot go elsewhere.
 - **Errors** from the route are `{ error: { code, message } }`. `message` is shown to the user as is, so upstream details go to the server log only. The client also handles non-JSON errors, because Vercel can answer before the route does.
@@ -45,7 +45,14 @@ The mock returns `image1` as the result and logs the fields it received, whether
 - `maxDuration` (150 s) must stay above `UPSTREAM_TIMEOUT_MS` (120 s).
 - Cancelling relies on `request.signal`, which Vercel only fires because of `supportsCancellation` in `vercel.json`. That key is tied to the route's file path.
 
-**Access:** The passcode is skipped in two cases only: `PUBLIC_ACCESS=true` (the owner's explicit opt-in, any environment), or `next dev` with no `ACCESS_CODE`, for localhost requests. A build with neither passcode nor opt-in stays locked. Otherwise `ACCESS_CODE` is exchanged at `/api/session` for a stateless signed cookie (`lib/auth.ts`). `app/page.tsx` only picks which screen to show; every API route must call `hasSession` and `isCrossSite` itself. Passcode attempts are not rate limited, because serverless instances share no state. The cookie name differs between development and production (`__Host-` prefix).
+**Accounts:** Supabase Auth with email and password, called only from the server, so the browser never holds a key or a readable token.
+
+- `lib/supabase.ts` makes two clients. `createDbClient` always uses the publishable key, so row level security applies. `createAuthClient` may use `SUPABASE_SECRET_KEY` to forward the visitor's IP for rate limits; that key bypasses row level security, so it returns only `.auth`.
+- `proxy.ts` renews expired sessions on page loads, because pages cannot write cookies. `getViewer` (`lib/auth.ts`) only picks which screen to show. Every API route must check for itself: account routes through `withAuth`, others with `isCrossSite` and `refuseSignedOut`, which asks Supabase rather than trusting the token.
+- Resend and reset always look successful, because most of their errors reveal that an address is registered. Sign-up answers the same for new and existing addresses.
+- Emailed links open `/auth/confirm`, which uses the token only when a button is pressed: mail scanners open links by themselves. The link format is set in Supabase's email templates (see README).
+- `profiles` rows are created by a database trigger. Schema changes go in `supabase/migrations/`.
+- The cookie name differs between development and production (`__Host-` prefix).
 
 **CSP:** `proxy.ts` sets a per-request nonce, so all pages render dynamically and inline `style` attributes, inline scripts and third-party origins are blocked in production. Development is looser, so check visual changes with `npm run build && npm start`. Other security headers are in `next.config.ts`.
 
@@ -53,7 +60,7 @@ The mock returns `image1` as the result and logs the fields it received, whether
 
 - The `run` ref holds the current request's `AbortController`. Results from any other controller are stale and ignored. The `attempts` ref does the same for slow image decodes, per slot.
 - Cancel returns to the previous result, not to an error.
-- A `Look` holds the original inputs when fresh, but 640 px thumbnails once saved to IndexedDB (`lib/history-db.ts`, capped at 24 in the same transaction as the save).
+- A `Look` holds the original inputs when fresh, but 640 px thumbnails once saved to IndexedDB (`lib/history-db.ts`, one database per account, capped at 24 in the same transaction as the save).
 - Show blobs with `BlobImage`, which creates and revokes the object URL.
 
 Tests run in Node without a DOM. `fitPair` takes its image encoder as an argument so it can be tested there; canvas and IndexedDB code has no automated tests and needs checking in a browser.

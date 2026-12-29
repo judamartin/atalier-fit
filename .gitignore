@@ -7,3 +7,6 @@ next-env.d.ts
 *.tsbuildinfo
 .DS_Store
 screenshot-*.png
+
+#mcp servers
+.mcp.json
