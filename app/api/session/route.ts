@@ -1,28 +1,24 @@
-import { SESSION_SECONDS, authConfigured, checkCode, createSession, sessionCookie } from "@/lib/auth";
-import { fail, isCrossSite, limitBody } from "@/lib/http";
+import { done, failAuth, invalid, readEmail, withAuth } from "@/lib/auth";
+import { fail, isCrossSite } from "@/lib/http";
+import { clearAuthCookies, createAuthClient } from "@/lib/supabase";
 
 export const runtime = "nodejs";
 
-const done = (cookie: string) =>
-  new Response(null, { status: 204, headers: { "Set-Cookie": cookie, "Cache-Control": "no-store" } });
+/** Log in. */
+export const POST = (request: Request) =>
+  withAuth(request, async (auth, { email: rawEmail, password }) => {
+    const email = readEmail(rawEmail);
+    if (!email || typeof password !== "string" || !password) return invalid("Enter your email and password.");
+    const { error } = await auth.signInWithPassword({ email, password });
+    return error ? failAuth(error) : done();
+  });
 
-export async function POST(request: Request): Promise<Response> {
-  if (isCrossSite(request)) return fail(403, "cross_site", "This request is not allowed.");
-  if (!authConfigured()) return fail(503, "not_configured", "The studio is not set up yet.");
-
-  let code: unknown;
-  try {
-    code = (await limitBody(request, 2048).json())?.code;
-  } catch {
-    return fail(400, "invalid_request", "The passcode could not be read. Try again.");
-  }
-  if (typeof code !== "string" || !checkCode(code)) {
-    return fail(401, "wrong_code", "That passcode is not correct.");
-  }
-  return done(sessionCookie(createSession(), SESSION_SECONDS));
-}
-
+/** Log out on this device. */
 export async function DELETE(request: Request): Promise<Response> {
   if (isCrossSite(request)) return fail(403, "cross_site", "This request is not allowed.");
-  return done(sessionCookie("", 0));
+  const auth = await createAuthClient(request.headers);
+  const { error } = (await auth?.signOut({ scope: "local" })) ?? {};
+  if (error) console.error("[auth] session not ended at Supabase:", error.status, error.code);
+  await clearAuthCookies();
+  return done();
 }

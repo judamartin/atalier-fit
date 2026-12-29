@@ -18,3 +18,9 @@ export interface Look {
   person: Blob;
   garment: Blob;
 }
+
+/** The signed-in person. */
+export interface Viewer {
+  id: string;
+  name: string;
+}

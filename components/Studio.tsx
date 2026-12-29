@@ -6,7 +6,7 @@ import { fitPair } from "@/lib/fit-upload";
 import { clearLooks, deleteLook, listLooks, saveLook } from "@/lib/history-db";
 import { firstImageFile, imageSize, makeThumbnail, openImage, stageFile } from "@/lib/image";
 import { requestTryOn } from "@/lib/try-on-client";
-import type { Look, Slot, StagedImage } from "@/lib/types";
+import type { Look, Slot, StagedImage, Viewer } from "@/lib/types";
 import { DropZone } from "./DropZone";
 import { HistoryStrip } from "./HistoryStrip";
 import { Icon } from "./icons";
@@ -20,7 +20,7 @@ const IDLE: Phase = { kind: "idle" };
 const messageOf = (err: unknown) =>
   err instanceof Error ? err.message : "Something went wrong. Try again.";
 
-export function Studio({ canSignOut }: { canSignOut: boolean }) {
+export function Studio({ viewer }: { viewer: Viewer }) {
   const [inputs, setInputs] = useState<Record<Slot, StagedImage | null>>(NONE);
   const [errors, setErrors] = useState<Record<Slot, string | null>>(NONE);
   const [phase, setPhase] = useState<Phase>(IDLE);
@@ -39,7 +39,7 @@ export function Studio({ canSignOut }: { canSignOut: boolean }) {
   const loading = phase.kind === "loading";
 
   useEffect(() => {
-    listLooks()
+    listLooks(viewer.id)
       .then((saved) =>
         // Keep any look generated while the saved ones were loading.
         setLooks((now) => [...(now ?? []), ...saved.filter((s) => !now?.some((n) => n.id === s.id))]),
@@ -49,7 +49,7 @@ export function Studio({ canSignOut }: { canSignOut: boolean }) {
         setNotice("Saved looks could not be opened in this browser.");
       });
     return () => run.current?.abort();
-  }, []);
+  }, [viewer.id]);
 
   const stage = useCallback(async (slot: Slot, file: File) => {
     const attempt = ++attempts.current[slot];
@@ -137,7 +137,7 @@ export function Studio({ canSignOut }: { canSignOut: boolean }) {
     try {
       const [personThumb, garmentThumb] = await Promise.all([makeThumbnail(person.file), makeThumbnail(garment.file)]);
       const saved = { ...fresh, person: personThumb, garment: garmentThumb };
-      await saveLook(saved);
+      await saveLook(viewer.id, saved);
       setLooks((v) => [saved, ...(v ?? [])].slice(0, HISTORY_LIMIT));
     } catch {
       setNotice("This look could not be saved to Recent Looks. Download it to keep it.");
@@ -167,7 +167,7 @@ export function Studio({ canSignOut }: { canSignOut: boolean }) {
 
   async function removeLook(id: string) {
     try {
-      await deleteLook(id);
+      await deleteLook(viewer.id, id);
       setLooks((v) => v?.filter((l) => l.id !== id) ?? null);
       setLook((v) => (v?.id === id ? null : v));
     } catch {
@@ -177,7 +177,7 @@ export function Studio({ canSignOut }: { canSignOut: boolean }) {
 
   async function clearAll() {
     try {
-      await clearLooks();
+      await clearLooks(viewer.id);
       setLooks([]);
       setLook(null);
     } catch {
@@ -238,13 +238,12 @@ export function Studio({ canSignOut }: { canSignOut: boolean }) {
 
         <HistoryStrip looks={looks} activeId={look?.id ?? null} onSelect={select} onDelete={removeLook} onClear={clearAll} />
         <Workflow />
-        {canSignOut && (
-          <footer className="mt-20 border-t border-rule pt-6">
-            <button type="button" onClick={signOut} className="text-sm text-muted underline-offset-4 hover:underline">
-              Sign out
-            </button>
-          </footer>
-        )}
+        <footer className="mt-20 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2 border-t border-rule pt-6 text-sm text-muted">
+          <p className="min-w-0 break-words">Signed in as {viewer.name}</p>
+          <button type="button" onClick={signOut} className="underline-offset-4 hover:underline">
+            Sign out
+          </button>
+        </footer>
       </main>
       {fullscreen && look && <Lightbox look={look} onClose={() => setFullscreen(false)} />}
     </>

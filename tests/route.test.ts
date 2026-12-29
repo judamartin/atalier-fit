@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { POST } from "@/app/api/try-on/route";
-import { SESSION_COOKIE, createSession } from "@/lib/auth";
+import { AuthRetryableFetchError } from "@supabase/supabase-js";
+import { createAuthClient } from "@/lib/supabase";
+
+vi.mock("@/lib/supabase");
+const getUser = vi.fn();
 
 const fetchMock = vi.fn<typeof fetch>();
 
@@ -8,8 +12,8 @@ beforeEach(() => {
   vi.stubGlobal("fetch", fetchMock);
   vi.stubEnv("N8N_WEBHOOK_URL", "https://mock.test/hook");
   vi.stubEnv("N8N_WEBHOOK_SECRET", "shared-secret");
-  vi.stubEnv("ACCESS_CODE", "correct-horse-battery");
-  vi.stubEnv("SESSION_SECRET", "s".repeat(32));
+  getUser.mockResolvedValue({ data: { user: { id: "u1" } }, error: null });
+  vi.mocked(createAuthClient).mockResolvedValue({ getUser } as never);
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
 afterEach(() => {
@@ -30,12 +34,10 @@ function image(type = "image/png", size = 16, magic = MAGIC[type] ?? "") {
   return new File([bytes], "Jane Doe.png", { type });
 }
 
-const signedIn = () => ({ cookie: `other=1; ${SESSION_COOKIE}=${createSession()}` });
-
 function request(
   fields: Record<string, File | string>,
   signal?: AbortSignal,
-  headers: Record<string, string> = signedIn(),
+  headers: Record<string, string> = {},
 ) {
   const body = new FormData();
   for (const [k, v] of Object.entries(fields)) body.append(k, v);
@@ -70,7 +72,7 @@ test("rejects invalid uploads without calling the webhook", async () => {
     413,
     "file_too_large",
   );
-  const notForm = new Request("http://app.test", { method: "POST", body: "hi", headers: signedIn() });
+  const notForm = new Request("http://app.test", { method: "POST", body: "hi" });
   await expectError(await POST(notForm), 400, "invalid_form");
   expect(fetchMock).not.toHaveBeenCalled();
 });
@@ -138,9 +140,22 @@ test("a client disconnect aborts the webhook call", async () => {
 });
 
 test("refuses anyone without a valid session, before touching the upload", async () => {
-  await expectError(await POST(request(both(), undefined, {})), 401, "signed_out");
-  const forged = { cookie: `${SESSION_COOKIE}=9999999999.forged` };
-  await expectError(await POST(request(both(), undefined, forged)), 401, "signed_out");
+  getUser.mockResolvedValue({ data: { user: null }, error: { status: 400 } });
+  // The settings of the former passcode must not open anything.
+  for (const value of ["", "true"]) {
+    vi.stubEnv("PUBLIC_ACCESS", value);
+    const req = request(both());
+    await expectError(await POST(req), 401, "signed_out");
+    expect(req.bodyUsed).toBe(false);
+  }
+  expect(fetchMock).not.toHaveBeenCalled();
+});
+
+test("stays closed when accounts are not set up or cannot be reached", async () => {
+  getUser.mockResolvedValue({ data: { user: null }, error: new AuthRetryableFetchError("down", 0) });
+  await expectError(await POST(request(both())), 503, "auth_unavailable");
+  vi.mocked(createAuthClient).mockResolvedValue(null);
+  await expectError(await POST(request(both())), 503, "not_configured");
   expect(fetchMock).not.toHaveBeenCalled();
 });
 
@@ -151,7 +166,7 @@ test("refuses requests driven by another site", async () => {
     { "sec-fetch-site": "cross-site" },
     { "sec-fetch-site": "same-site" },
   ] as Record<string, string>[]) {
-    await expectError(await POST(request(both(), undefined, { ...signedIn(), ...extra })), 403, "cross_site");
+    await expectError(await POST(request(both(), undefined, extra)), 403, "cross_site");
   }
   expect(fetchMock).not.toHaveBeenCalled();
 });
@@ -175,7 +190,7 @@ test("stops reading an oversized body that declares no length", async () => {
   const req = new Request("http://app.test/api/try-on", {
     method: "POST",
     body,
-    headers: { ...signedIn(), "content-type": "multipart/form-data; boundary=x" },
+    headers: { "content-type": "multipart/form-data; boundary=x" },
     duplex: "half",
   } as RequestInit);
   await expectError(await POST(req), 413, "body_too_large");
@@ -194,33 +209,4 @@ test("does not follow webhook redirects", async () => {
   fetchMock.mockResolvedValueOnce(new Response(null, { status: 302, headers: { location: "https://evil.test" } }));
   await expectError(await POST(request(both())), 502, "upstream_error");
   expect(fetchMock).toHaveBeenCalledOnce();
-});
-
-test("without a passcode, only a local development server is open", async () => {
-  fetchMock.mockImplementation(async () => new Response("img", { headers: { "content-type": "image/png" } }));
-  const from = (host: string) => POST(request(both(), undefined, { host }));
-  vi.stubEnv("ACCESS_CODE", "");
-  expect((await from("localhost:3000")).status).toBe(401);
-  vi.stubEnv("NODE_ENV", "production");
-  expect((await from("localhost:3000")).status).toBe(401);
-  vi.stubEnv("NODE_ENV", "development");
-  expect((await from("localhost:3000")).status).toBe(200);
-  expect((await from("evil.test")).status).toBe(401);
-  vi.stubEnv("ACCESS_CODE", "short");
-  expect((await from("localhost:3000")).status).toBe(401);
-});
-
-test("PUBLIC_ACCESS opens a deployment only when it is exactly true", async () => {
-  fetchMock.mockImplementation(async () => new Response("img", { headers: { "content-type": "image/png" } }));
-  vi.stubEnv("NODE_ENV", "production");
-  vi.stubEnv("ACCESS_CODE", "");
-  vi.stubEnv("SESSION_SECRET", "");
-  const send = (headers = {}) => POST(request(both(), undefined, { host: "app.test", ...headers }));
-  for (const value of ["", "false", "0", "yes"]) {
-    vi.stubEnv("PUBLIC_ACCESS", value);
-    expect((await send()).status).toBe(401);
-  }
-  vi.stubEnv("PUBLIC_ACCESS", "true");
-  expect((await send()).status).toBe(200);
-  expect((await send({ origin: "https://evil.test" })).status).toBe(403);
 });

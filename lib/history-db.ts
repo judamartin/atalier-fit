@@ -1,12 +1,13 @@
 import { HISTORY_LIMIT } from "./constants";
 import type { Look } from "./types";
 
-const DB_NAME = "atelier-fit";
+/** One database per account, so people sharing a browser do not see each other's photos. */
+const dbName = (userId: string) => `atelier-fit-${userId}`;
 const STORE = "looks";
 
-function openDb(): Promise<IDBDatabase> {
+function openDb(userId: string): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, 1);
+    const req = indexedDB.open(dbName(userId), 1);
     req.onupgradeneeded = () => {
       req.result.createObjectStore(STORE, { keyPath: "id" }).createIndex("createdAt", "createdAt");
     };
@@ -15,8 +16,8 @@ function openDb(): Promise<IDBDatabase> {
   });
 }
 
-async function write(run: (store: IDBObjectStore) => void): Promise<void> {
-  const db = await openDb();
+async function write(userId: string, run: (store: IDBObjectStore) => void): Promise<void> {
+  const db = await openDb(userId);
   try {
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction(STORE, "readwrite");
@@ -31,8 +32,8 @@ async function write(run: (store: IDBObjectStore) => void): Promise<void> {
 }
 
 /** Newest first. */
-export async function listLooks(): Promise<Look[]> {
-  const db = await openDb();
+export async function listLooks(userId: string): Promise<Look[]> {
+  const db = await openDb(userId);
   try {
     return await new Promise<Look[]>((resolve, reject) => {
       const req = db.transaction(STORE).objectStore(STORE).index("createdAt").getAll();
@@ -45,8 +46,8 @@ export async function listLooks(): Promise<Look[]> {
 }
 
 /** Adds a look and drops the oldest entries beyond the cap, in one transaction. */
-export function saveLook(look: Look): Promise<void> {
-  return write((store) => {
+export function saveLook(userId: string, look: Look): Promise<void> {
+  return write(userId, (store) => {
     store.put(look);
     const keys = store.index("createdAt").getAllKeys();
     keys.onsuccess = () => {
@@ -55,5 +56,5 @@ export function saveLook(look: Look): Promise<void> {
   });
 }
 
-export const deleteLook = (id: string) => write((store) => void store.delete(id));
-export const clearLooks = () => write((store) => void store.clear());
+export const deleteLook = (userId: string, id: string) => write(userId, (store) => void store.delete(id));
+export const clearLooks = (userId: string) => write(userId, (store) => void store.clear());

@@ -1,5 +1,5 @@
 import { MAX_FILE_BYTES, UPSTREAM_TIMEOUT_MS, isAcceptedType } from "@/lib/constants";
-import { hasSession } from "@/lib/auth";
+import { refuseSignedOut } from "@/lib/auth";
 import { extensionFor } from "@/lib/format";
 import { BodyTooLarge, fail, isCrossSite, limitBody, sniffImageType } from "@/lib/http";
 import { getWebhook } from "@/lib/webhook";
@@ -17,9 +17,8 @@ const MAX_BODY_BYTES = 2 * MAX_FILE_BYTES + 64 * 1024;
 
 export async function POST(request: Request): Promise<Response> {
   if (isCrossSite(request)) return fail(403, "cross_site", "This request is not allowed.");
-  if (!hasSession(request)) {
-    return fail(401, "signed_out", "Your session has ended. Reload the page and enter the passcode.");
-  }
+  const refused = await refuseSignedOut(request);
+  if (refused) return refused;
   const webhook = getWebhook();
   if (!webhook) {
     console.error("[try-on] N8N_WEBHOOK_URL is missing, malformed or not https");
