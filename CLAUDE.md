@@ -34,7 +34,7 @@ The mock returns `image1` as the result and logs the fields it received, whether
 
 - **The webhook contract is strict:** exactly two binary fields, `image1` (person) and `image2` (garment). The route builds a new `FormData` so extra client fields are never forwarded, and accepts only a JPEG, PNG or WebP reply.
 - **Secrets come only from the environment** (`.env`, see `.env.example`). `lib/webhook.ts` and `lib/supabase.ts` are `server-only` and fail closed: a missing or weak value means 503 or a locked page, never a default. `N8N_WEBHOOK_SECRET` and `SUPABASE_SECRET_KEY` are optional.
-- **Order in the route matters:** cross-site check, session, configuration, then the size-limited body. Nothing is parsed for a visitor who is not signed in. Each file is then checked against its leading bytes (`sniffImageType`) and renamed, so visitors' filenames are not sent on.
+- **Order in the route matters:** cross-site check, session, payment, configuration, then the size-limited body. Nothing is parsed for a visitor who is not signed in or has not paid. Each file is then checked against its leading bytes (`sniffImageType`) and renamed, so visitors' filenames are not sent on.
 - **Redirects from the webhook are not followed**, so the photos and the `X-Atelier-Secret` header cannot go elsewhere.
 - **Errors** from the route are `{ error: { code, message } }`. `message` is shown to the user as is, so upstream details go to the server log only. The client also handles non-JSON errors, because Vercel can answer before the route does.
 
@@ -48,11 +48,20 @@ The mock returns `image1` as the result and logs the fields it received, whether
 **Accounts:** Supabase Auth with email and password, called only from the server, so the browser never holds a key or a readable token.
 
 - `lib/supabase.ts` makes two clients. `createDbClient` always uses the publishable key, so row level security applies. `createAuthClient` may use `SUPABASE_SECRET_KEY` to forward the visitor's IP for rate limits; that key bypasses row level security, so it returns only `.auth`.
-- `proxy.ts` renews expired sessions on page loads, because pages cannot write cookies. `getViewer` (`lib/auth.ts`) only picks which screen to show. Every API route must check for itself: account routes through `withAuth`, others with `isCrossSite` and `refuseSignedOut`, which asks Supabase rather than trusting the token.
+- `proxy.ts` renews expired sessions on page loads, because pages cannot write cookies. `getViewer` (`lib/auth.ts`) only picks which screen to show. Every API route must check for itself: account routes through `withAuth`, others with `isCrossSite` and `requireUser`, which asks Supabase rather than trusting the token.
 - Resend and reset always look successful, because most of their errors reveal that an address is registered. Sign-up answers the same for new and existing addresses.
 - Emailed links open `/auth/confirm`, which uses the token only when a button is pressed: mail scanners open links by themselves. The link format is set in Supabase's email templates (see README).
 - `profiles` rows are created by a database trigger. Schema changes go in `supabase/migrations/`.
 - The cookie name differs between development and production (`__Host-` prefix).
+
+**Payments:** one payment through a Stripe payment link unlocks an account for good.
+
+- Access means a row in `payments` with status `paid`, from live mode unless a sandbox link is set outside Vercel production; there is no separate flag. `hasPaid` (`lib/access.ts`) reads it under row level security and returns null when it cannot tell, which must never open anything.
+- Stripe reports to the Supabase Edge Function `stripe-webhook`, not to this app, so the app holds no Stripe key and no key that can write payments. The function runs without JWT verification and relies on Stripe's signature. Deploy it separately: Vercel does not.
+- `handler.ts` holds its logic and is tested from Node; `index.ts` is Deno only and excluded from `tsconfig.json`. Keep the versions in its `deno.json` in step with `package.json`.
+- The account is matched by `client_reference_id`, which visitors can edit. That is harmless: they can only pay for someone else.
+- Stripe events can arrive in any order. Refunds are also kept in `stripe_refunds`, and the order of writes in `handler.ts` matters.
+- `?payment=done` changes wording only.
 
 **CSP:** `proxy.ts` sets a per-request nonce, so all pages render dynamically and inline `style` attributes, inline scripts and third-party origins are blocked in production. Development is looser, so check visual changes with `npm run build && npm start`. Other security headers are in `next.config.ts`.
 

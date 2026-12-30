@@ -5,7 +5,7 @@ export class AccountError extends Error {
 }
 
 /** Calls one of the account routes. Rejects with a message that can be shown as is. */
-export async function callAccount(method: "POST" | "PUT", path: string, body: object): Promise<{ signedIn?: boolean }> {
+export async function callAccount(method: "POST" | "PUT" | "DELETE", path: string, body: object): Promise<{ signedIn?: boolean }> {
   let res: Response;
   try {
     res = await fetch(path, {

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { HISTORY_LIMIT } from "@/lib/constants";
 import { fitPair } from "@/lib/fit-upload";
-import { clearLooks, deleteLook, listLooks, saveLook } from "@/lib/history-db";
+import { clearLooks, deleteLegacyLooks, deleteLook, listLooks, saveLook } from "@/lib/history-db";
 import { firstImageFile, imageSize, makeThumbnail, openImage, stageFile } from "@/lib/image";
 import { requestTryOn } from "@/lib/try-on-client";
 import type { Look, Slot, StagedImage, Viewer } from "@/lib/types";
@@ -39,6 +39,7 @@ export function Studio({ viewer }: { viewer: Viewer }) {
   const loading = phase.kind === "loading";
 
   useEffect(() => {
+    deleteLegacyLooks();
     listLooks(viewer.id)
       .then((saved) =>
         // Keep any look generated while the saved ones were loading.

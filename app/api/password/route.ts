@@ -1,4 +1,4 @@
-import { done, failAuth, invalid, refuseSignedOut, withAuth } from "@/lib/auth";
+import { done, failAuth, invalid, requireUser, withAuth } from "@/lib/auth";
 import { passwordProblem } from "@/lib/password";
 
 export const runtime = "nodejs";
@@ -6,8 +6,8 @@ export const runtime = "nodejs";
 /** Set a new password, then end the account's sessions on other devices. */
 export const PUT = (request: Request) =>
   withAuth(request, async (auth, { password }) => {
-    const refused = await refuseSignedOut(request);
-    if (refused) return refused;
+    const user = await requireUser(request);
+    if (user instanceof Response) return user;
     const problem = passwordProblem(password);
     if (problem) return invalid(problem);
     const { error } = await auth.updateUser({ password: password as string });

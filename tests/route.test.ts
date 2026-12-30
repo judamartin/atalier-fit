@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { POST } from "@/app/api/try-on/route";
 import { AuthRetryableFetchError } from "@supabase/supabase-js";
+import { hasPaid } from "@/lib/access";
 import { createAuthClient } from "@/lib/supabase";
 
 vi.mock("@/lib/supabase");
+vi.mock("@/lib/access");
 const getUser = vi.fn();
 
 const fetchMock = vi.fn<typeof fetch>();
@@ -14,6 +16,7 @@ beforeEach(() => {
   vi.stubEnv("N8N_WEBHOOK_SECRET", "shared-secret");
   getUser.mockResolvedValue({ data: { user: { id: "u1" } }, error: null });
   vi.mocked(createAuthClient).mockResolvedValue({ getUser } as never);
+  vi.mocked(hasPaid).mockResolvedValue(true);
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
 afterEach(() => {
@@ -148,6 +151,20 @@ test("refuses anyone without a valid session, before touching the upload", async
     await expectError(await POST(req), 401, "signed_out");
     expect(req.bodyUsed).toBe(false);
   }
+  expect(fetchMock).not.toHaveBeenCalled();
+});
+
+test("refuses an account that has not paid, before touching the upload", async () => {
+  for (const [paid, status, code] of [
+    [false, 402, "payment_required"],
+    [null, 503, "access_unavailable"],
+  ] as const) {
+    vi.mocked(hasPaid).mockResolvedValue(paid);
+    const req = request(both());
+    await expectError(await POST(req), status, code);
+    expect(req.bodyUsed).toBe(false);
+  }
+  expect(hasPaid).toHaveBeenCalledWith("u1");
   expect(fetchMock).not.toHaveBeenCalled();
 });
 

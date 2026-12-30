@@ -1,0 +1,5 @@
+project_id = "zphfffjnomdjvqeotymm"
+
+# Stripe has no Supabase login. The function checks Stripe's signature instead.
+[functions.stripe-webhook]
+verify_jwt = false

@@ -17,13 +17,13 @@ export async function getViewer(): Promise<Viewer | null> {
 
 /**
  * Asks Supabase instead of trusting the token, so that deleted accounts and ended sessions
- * cannot spend credits. Returns the response to send when the visitor may not continue.
+ * cannot spend credits. Returns who it is, or the response to send when they may not continue.
  */
-export async function refuseSignedOut(request: Request): Promise<Response | null> {
+export async function requireUser(request: Request): Promise<{ id: string } | Response> {
   const auth = await createAuthClient(request.headers);
   if (!auth) return fail(503, "not_configured", "The studio is not set up yet.");
   const { data, error } = await auth.getUser();
-  if (data.user) return null;
+  if (data.user) return { id: data.user.id };
   if (isAuthRetryableFetchError(error)) return unavailable(error);
   return fail(401, "signed_out", "Your session has ended. Reload the page and log in again.");
 }

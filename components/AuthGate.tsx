@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { callAccount } from "@/lib/account-client";
+import { PRICE } from "@/lib/constants";
 import { MAX_NAME_LENGTH, MIN_PASSWORD_LENGTH } from "@/lib/password";
 import { AccountForm, AccountFrame, Field, TextButton } from "./AccountForm";
 
@@ -66,6 +67,7 @@ export function AuthGate() {
           <AccountForm
             key="signup"
             title="Create an account"
+            intro={`Using the studio costs ${PRICE}, paid once after you confirm your email.`}
             submitLabel="Sign up"
             onSubmit={async ({ name, password }) => {
               const { signedIn } = await callAccount("POST", "/api/account", { name, email, password });

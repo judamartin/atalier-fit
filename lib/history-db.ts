@@ -16,6 +16,15 @@ function openDb(userId: string): Promise<IDBDatabase> {
   });
 }
 
+/** Looks from before accounts existed. They could be anyone's, so they are removed and not shown. */
+export function deleteLegacyLooks(): void {
+  try {
+    indexedDB.deleteDatabase("atelier-fit");
+  } catch {
+    // Storage is blocked in this browser, so there is nothing to remove.
+  }
+}
+
 async function write(userId: string, run: (store: IDBObjectStore) => void): Promise<void> {
   const db = await openDb(userId);
   try {

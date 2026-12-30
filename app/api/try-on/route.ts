@@ -1,5 +1,6 @@
 import { MAX_FILE_BYTES, UPSTREAM_TIMEOUT_MS, isAcceptedType } from "@/lib/constants";
-import { refuseSignedOut } from "@/lib/auth";
+import { hasPaid } from "@/lib/access";
+import { requireUser } from "@/lib/auth";
 import { extensionFor } from "@/lib/format";
 import { BodyTooLarge, fail, isCrossSite, limitBody, sniffImageType } from "@/lib/http";
 import { getWebhook } from "@/lib/webhook";
@@ -17,8 +18,11 @@ const MAX_BODY_BYTES = 2 * MAX_FILE_BYTES + 64 * 1024;
 
 export async function POST(request: Request): Promise<Response> {
   if (isCrossSite(request)) return fail(403, "cross_site", "This request is not allowed.");
-  const refused = await refuseSignedOut(request);
-  if (refused) return refused;
+  const user = await requireUser(request);
+  if (user instanceof Response) return user;
+  const paid = await hasPaid(user.id);
+  if (paid === null) return fail(503, "access_unavailable", "Your access could not be checked. Try again shortly.");
+  if (!paid) return fail(402, "payment_required", "Generating needs a one-time payment. Reload the page to pay.");
   const webhook = getWebhook();
   if (!webhook) {
     console.error("[try-on] N8N_WEBHOOK_URL is missing, malformed or not https");
