@@ -70,6 +70,7 @@ The mock returns `image1` as the result and logs the fields it received, whether
 - The `run` ref holds the current request's `AbortController`. Results from any other controller are stale and ignored. The `attempts` ref does the same for slow image decodes, per slot.
 - Cancel returns to the previous result, not to an error.
 - A `Look` holds the original inputs when fresh, but 640 px thumbnails once saved to IndexedDB (`lib/history-db.ts`, one database per account, capped at 24 in the same transaction as the save).
+- `lib/clothes.ts` offers the photos in `Pics/`, found at build time with `import.meta.glob` (Turbopack only). They are always loaded through the Next.js image optimizer, which shrinks them and corrects wrong file types.
 - Show blobs with `BlobImage`, which creates and revokes the object URL.
 
 Tests run in Node without a DOM. `fitPair` takes its image encoder as an argument so it can be tested there; canvas and IndexedDB code has no automated tests and needs checking in a browser.

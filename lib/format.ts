@@ -28,3 +28,9 @@ export function downloadName(createdAt: number, mime: string): string {
     `-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
   return `atelier-fit-${stamp}.${extensionFor(mime)}`;
 }
+
+/** "../Pics/blue-denim_jacket.jpg" becomes "Blue denim jacket". */
+export function nameFromPath(path: string): string {
+  const words = path.replace(/^.*\//, "").replace(/\.[^.]+$/, "").replace(/[-_\s]+/g, " ").trim();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}

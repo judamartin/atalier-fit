@@ -1,6 +1,6 @@
 # Atelier Fit
 
-Virtual try-on studio. Add a photo of a person and a photo of a garment, and an n8n workflow returns one composed image. You can download the result, view it fullscreen, compare it with the originals, and reopen your last 24 looks, which are stored in your browser.
+Virtual try-on studio. Add a photo of a person and a photo of clothing, and an n8n workflow returns one composed image. You can download the result, view it fullscreen, compare it with the originals, and reopen your last 24 looks, which are stored in your browser.
 
 Built with Next.js, React and Tailwind CSS, for hosting on Vercel.
 
@@ -55,10 +55,14 @@ Set these in `.env` locally, or under Settings > Environment Variables on Vercel
 
 `openssl rand -hex 32` makes a good webhook secret. If you choose your own, avoid `$` and `#`: in a `.env` file they can silently cut the value short.
 
+## Ready-made clothing
+
+Visitors without a clothing photo can pick one from the `Pics/` folder. To change the choice, add or remove JPEG, PNG or WebP files there and redeploy. The filename becomes the name on the page: `blue-jacket.jpg` shows as "Blue jacket". Use only photos you have the right to publish.
+
 ## Set up n8n
 
 1. In the Webhook node, accept `POST` and set Authentication to **Header Auth**, with the name `X-Atelier-Secret` and the value of `N8N_WEBHOOK_SECRET`.
-2. Read the two files from the fields `image1` (person) and `image2` (garment). Nothing else is sent.
+2. Read the two files from the fields `image1` (person) and `image2` (clothing). Nothing else is sent.
 3. In the Respond to Webhook node, return the image as a binary file, with a `Content-Type` of `image/jpeg`, `image/png` or `image/webp`, within 120 seconds.
 4. Activate the workflow.
 

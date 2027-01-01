@@ -18,7 +18,7 @@ export function Lightbox({ look, onClose }: { look: Look; onClose: () => void })
 
   const inputs = [
     ["Person", look.person],
-    ["Garment", look.garment],
+    ["Clothing", look.garment],
   ] as const;
 
   return (

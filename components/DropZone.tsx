@@ -36,7 +36,7 @@ export function DropZone({ slot, number, title, hint, image, error, onFile, onRe
         ref={frame}
         type="button"
         onClick={browse}
-        aria-label={image ? `Replace ${slot} photo` : `Add ${slot} photo`}
+        aria-label={image ? `Replace ${title.toLowerCase()} photo` : `Add ${title.toLowerCase()} photo`}
         aria-describedby={error ? errorId : undefined}
         onDragOver={(e) => {
           e.preventDefault();

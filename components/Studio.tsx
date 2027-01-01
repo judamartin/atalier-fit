@@ -2,11 +2,13 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { HISTORY_LIMIT } from "@/lib/constants";
+import { fetchClothing } from "@/lib/clothes";
 import { fitPair } from "@/lib/fit-upload";
 import { clearLooks, deleteLegacyLooks, deleteLook, listLooks, saveLook } from "@/lib/history-db";
 import { firstImageFile, imageSize, makeThumbnail, openImage, stageFile } from "@/lib/image";
 import { requestTryOn } from "@/lib/try-on-client";
 import type { Look, Slot, StagedImage, Viewer } from "@/lib/types";
+import { ClothingPicker } from "./ClothingPicker";
 import { DropZone } from "./DropZone";
 import { HistoryStrip } from "./HistoryStrip";
 import { Icon } from "./icons";
@@ -52,10 +54,10 @@ export function Studio({ viewer }: { viewer: Viewer }) {
     return () => run.current?.abort();
   }, [viewer.id]);
 
-  const stage = useCallback(async (slot: Slot, file: File) => {
+  const stage = useCallback(async (slot: Slot, source: File | Promise<File>) => {
     const attempt = ++attempts.current[slot];
     try {
-      const staged = await stageFile(file);
+      const staged = await stageFile(await source);
       if (attempt !== attempts.current[slot]) return;
       setInputs((v) => ({ ...v, [slot]: staged }));
       setErrors((v) => ({ ...v, [slot]: null }));
@@ -211,8 +213,9 @@ export function Studio({ viewer }: { viewer: Viewer }) {
           <div className="lg:col-span-5">
             <div className="grid grid-cols-2 gap-4 md:gap-6">
               <DropZone {...zone("person")} number="01" title="Person" hint="Drop, paste or choose a photo" />
-              <DropZone {...zone("garment")} number="02" title="Garment" hint="Drop, paste or choose a photo" />
+              <DropZone {...zone("garment")} number="02" title="Clothing" hint="Drop, paste or choose a photo" />
             </div>
+            <ClothingPicker onPick={(item) => stage("garment", fetchClothing(item))} />
             <button
               type="button"
               onClick={generate}

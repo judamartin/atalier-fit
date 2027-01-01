@@ -41,10 +41,10 @@ export function OutputStage({ phase, look, canRetry, notice, onCancel, onRetry, 
         {phase.kind === "idle" && !look && (
           <div className="flex h-full flex-col justify-end p-6 md:p-10">
             <p className="max-w-[14ch] text-4xl leading-[1.08] font-medium text-balance md:text-5xl">
-              See the garment on the person.
+              See the clothing on the person.
             </p>
             <p className="mt-5 max-w-[46ch] text-lg leading-relaxed text-muted">
-              Add one photo of a person and one photo of a garment, then generate. The finished look fills this frame.
+              Add one photo of a person and one photo of clothing, then generate. The finished look fills this frame.
             </p>
           </div>
         )}

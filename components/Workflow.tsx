@@ -1,6 +1,6 @@
 const STEPS = [
   ["Add the person", "Use a clear photo with the body facing the camera and the area to dress in view."],
-  ["Add the garment", "Use a product photo on a plain background, with the whole item visible."],
+  ["Add the clothing", "Use a product photo on a plain background, with the whole item visible."],
   ["Generate the look", "Both photos are sent for composition. Download the result or compare it with the originals."],
 ];
 

@@ -8,9 +8,10 @@ import { getWebhook } from "@/lib/webhook";
 export const runtime = "nodejs";
 export const maxDuration = 150;
 
+/** Form field, the word visitors see, and the filename sent to n8n. */
 const FIELDS = [
-  ["image1", "person"],
-  ["image2", "garment"],
+  ["image1", "person", "person"],
+  ["image2", "clothing", "garment"],
 ] as const;
 
 /** Two files at the limit, plus room for multipart framing. */
@@ -41,7 +42,7 @@ export async function POST(request: Request): Promise<Response> {
 
   // A fresh form, so nothing but the two validated files is ever forwarded.
   const outgoing = new FormData();
-  for (const [field, label] of FIELDS) {
+  for (const [field, label, filename] of FIELDS) {
     const file = incoming.get(field);
     if (!(file instanceof File) || file.size === 0) {
       return fail(400, "missing_file", `Add a ${label} photo before generating.`);
@@ -53,7 +54,7 @@ export async function POST(request: Request): Promise<Response> {
       return fail(413, "file_too_large", `The ${label} photo is over 15 MB.`);
     }
     // The visitor's own filename can hold personal details, so it is not passed on.
-    outgoing.append(field, file, `${label}.${extensionFor(file.type)}`);
+    outgoing.append(field, file, `${filename}.${extensionFor(file.type)}`);
   }
 
   const timeout = AbortSignal.timeout(UPSTREAM_TIMEOUT_MS);

@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { downloadName, formatBytes, formatSeconds, typeLabel } from "@/lib/format";
+import { nameFromPath, downloadName, formatBytes, formatSeconds, typeLabel } from "@/lib/format";
 
 test("formats sizes", () => {
   expect(formatBytes(500)).toBe("500 B");
@@ -18,4 +18,9 @@ test("download name follows the MIME type", () => {
   expect(downloadName(at, "image/jpeg")).toBe("atelier-fit-20260102-030405.jpg");
   expect(downloadName(at, "image/png")).toMatch(/\.png$/);
   expect(downloadName(at, "image/webp")).toMatch(/\.webp$/);
+});
+
+test("names clothing after its file", () => {
+  expect(nameFromPath("../Pics/blue-denim_jacket.v2.jpg")).toBe("Blue denim jacket.v2");
+  expect(nameFromPath("../Pics/Jacket.jpg")).toBe("Jacket");
 });
